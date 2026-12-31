@@ -1,0 +1,102 @@
+import os
+import platform
+import sys
+
+import numpy as np
+import pybind11
+import setuptools
+from setuptools import Extension, setup
+from setuptools.command.build_ext import build_ext
+
+__version__ = '0.0.1'
+
+include_dirs = [
+    pybind11.get_include(),
+    np.get_include(),
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'third_party', 'faiss'),
+]
+
+bindings_dir = 'python'
+if bindings_dir in os.path.basename(os.getcwd()):
+    source_files = ['./bindings_mt.cc']
+    include_dirs.extend(['../include'])
+else:
+    source_files = ['./python/bindings_mt.cc']
+    include_dirs.extend(['./include'])
+
+libraries = []
+extra_objects = []
+
+ext_modules = [
+    Extension(
+        'trimlib_mt',
+        source_files,
+        include_dirs=include_dirs,
+        libraries=libraries,
+        language='c++',
+        extra_objects=extra_objects,
+    ),
+]
+
+
+def has_flag(compiler, flagname):
+    import tempfile
+    with tempfile.NamedTemporaryFile('w', suffix='.cc') as f:
+        f.write('int main (int argc, char **argv) { return 0; }')
+        try:
+            compiler.compile([f.name], extra_postargs=[flagname])
+        except setuptools.distutils.errors.CompileError:
+            return False
+    return True
+
+
+def cpp_flag(compiler):
+
+    if has_flag(compiler, '-std=c++17'):
+        return '-std=c++17'
+    else:
+        raise RuntimeError('Unsupported compiler -- at least C++17 support '
+                           'is needed!')
+
+
+class BuildExt(build_ext):
+
+    c_opts = {
+
+
+        'unix': "-O3 -mpopcnt -fopenmp -DTRIM_IVFPQ_ONLY -Wno-sign-compare -Wno-unknown-pragmas".split()
+    }
+    link_opts = {
+        'unix': ["-pthread", "-fopenmp"],
+    }
+
+    def build_extensions(self):
+        ct = self.compiler.compiler_type
+        opts = self.c_opts.get(ct, [])
+        if ct == 'unix':
+            opts.append('-DVERSION_INFO="%s"' %
+                        self.distribution.get_version())
+            opts.append(cpp_flag(self.compiler))
+            if has_flag(self.compiler, '-fvisibility=hidden'):
+                opts.append('-fvisibility=hidden')
+        elif ct == 'msvc':
+            opts.append('/DVERSION_INFO=\\"%s\\"' %
+                        self.distribution.get_version())
+
+        for ext in self.extensions:
+            ext.extra_compile_args.extend(opts)
+            ext.extra_link_args.extend(self.link_opts.get(ct, []))
+        build_ext.build_extensions(self)
+
+
+setup(
+    name='trimlib_mt',
+    version=__version__,
+    description='Smaller & Faster Full-Featured Similarity Search Engine',
+    author='',
+    long_description="""Smaller & Faster Full-Featured Similarity Search Engine over Hnswlib and Faiss Indexes""",
+    ext_modules=ext_modules,
+    install_requires=['numpy'],
+    cmdclass={'build_ext': BuildExt},
+    zip_safe=False,
+)

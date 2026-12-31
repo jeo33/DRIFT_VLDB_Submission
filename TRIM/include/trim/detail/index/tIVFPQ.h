@@ -1,0 +1,137 @@
+#pragma once
+
+#include <vector>
+#include <cmath>
+#include <iostream>
+#include <fstream>
+#include <string>
+#include "faiss/IndexIVFPQ.h"
+#include "faiss/impl/io.h"
+#include "faiss/impl/io_macros.h"
+#include "trim/detail/io/read_faiss.h"
+
+namespace faiss {
+
+struct tIVFPQ: IndexIVFPQ{
+    
+    std::vector<float> recons_errors;
+
+    float* data{nullptr};
+
+    tIVFPQ(const char* index_path){
+        FileIOReader reader(index_path);
+        IOReader* f = &reader;
+        uint32_t h;
+        int io_flags = 0;
+        READ1(h);
+        if (h == fourcc("IvPQ") || h == fourcc("IvQR") || h == fourcc("IwPQ") || h == fourcc("IwQR")) {
+            bool legacy = h == fourcc("IvQR") || h == fourcc("IvPQ");
+
+            std::vector<std::vector<idx_t>> ids;
+            trim_read_ivf_header(this, f, legacy ? &ids : nullptr);
+            READ1(by_residual);
+            READ1(code_size);
+            trim_read_ProductQuantizer(&pq, f);
+            
+            if (legacy) {
+                ArrayInvertedLists* ail = trim_set_array_invlist(this, ids);
+                for (size_t i = 0; i < ail->nlist; i++) READVECTOR(ail->codes[i]);
+            } else {
+                trim_read_InvertedLists(this, f, io_flags);
+            }
+            
+            if (is_trained) {
+                use_precomputed_table = 0;
+                if (by_residual) {
+                    if ((io_flags & IO_FLAG_SKIP_PRECOMPUTE_TABLE) == 0) {
+                        precompute_table();
+                    }
+                }
+            }
+        }else throw std::invalid_argument("Wrong index type");
+        
+        this->metric_type = METRIC_L2;
+        recons_errors.resize(ntotal, 0.0);
+    }
+ 
+    ~tIVFPQ() {}
+
+    void set_data(float* data) {
+        this->data = data;
+    }
+
+    const float* get_data(size_t i) const {
+        
+        if (i < 0 || i >= ntotal) {
+            throw std::out_of_range("Vector index out of range: " + std::to_string(i));
+        }
+
+        return data + i * d;
+    }
+
+    void compute_recons_errors() {
+        
+        if (!invlists) {
+            std::cerr << "Error: invlists is null." << std::endl;
+            return;
+        }
+
+        auto array_invlists = dynamic_cast<ArrayInvertedLists*>(invlists);
+
+        for (int list_no = 0; list_no < nlist; list_no++) {
+            
+            size_t list_size = invlists->list_size(list_no);
+            
+            if (list_size == 0) {
+                continue;
+            }
+    
+            const idx_t* ids = array_invlists->get_ids(list_no);
+
+            for(size_t i = 0; i < list_size; i++){
+                
+                idx_t id = ids[i];
+                
+                float* x_approx = new float[this->d];
+                reconstruct_from_offset(list_no, i, x_approx);
+
+                float error = fvec_L2sqr(x_approx, id);
+                recons_errors[id] = std::sqrt(error);
+                delete[] x_approx;
+
+            }
+        }
+
+    }
+
+#ifdef USE_AVX
+    __attribute__((target("sse2")))
+    float fvec_L2sqr(const float* x, idx_t id) const {
+        const float* y = get_data(id);
+        float result = 0.f;
+        for (size_t i = 0; i < this->d; i++) {
+            const float tmp = x[i] - y[i];
+            result += tmp * tmp;
+        }
+        return result;
+    }
+#else
+    float fvec_L2sqr(const float* x, idx_t id) const {
+        const float* y = get_data(id);
+
+        size_t i;
+        float res = 0;
+        FAISS_PRAGMA_IMPRECISE_LOOP
+        for (i = 0; i < this->d; i++) {
+            const float tmp = x[i] - y[i];
+            res += tmp * tmp;
+        }
+        
+        return res;
+    }
+#endif
+
+    
+};
+
+}
