@@ -29,7 +29,7 @@ N, D = base.shape
 import glob
 cen_f = sorted(glob.glob(f'{DATA}/{DATASET}_centroid_*.fvecs'))[0]
 C = read_fvecs(cen_f)
-Phi = read_fvecs(first_existing(os.environ.get('PFILE') or f'{DATA}/RTIVA_P.fvecs'))
+Phi = read_fvecs(first_existing(os.environ.get('PFILE') or f'{DATA}/DRIFT_P.fvecs'))
 P = Phi.shape[0]
 print(f'[load] N={N} D={D} nlist={len(C)} P={P}')
 

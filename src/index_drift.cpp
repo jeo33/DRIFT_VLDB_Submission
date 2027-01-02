@@ -52,8 +52,8 @@ int main(int argc, char* argv[]) {
     Matrix<float> Pf(pca_full_path);
     Matrix<float> Lf(lmds_full_path);
 
-    RTIVA rtiva(X, C, P, L, Pf, Lf);
-    rtiva.save(index_path);
+    DRIFT drift(X, C, P, L, Pf, Lf);
+    drift.save(index_path);
 
     return 0;
 }

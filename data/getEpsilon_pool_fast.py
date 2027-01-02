@@ -10,7 +10,7 @@ N_s = 100000
 significances = [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09,
                  0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RTIVA_DATA = os.path.join(ROOT, 'data')
+DRIFT_DATA = os.path.join(ROOT, 'data')
 DADE_DATA  = os.path.normpath(os.path.join(ROOT, '..', 'DADE', 'data'))
 DEFAULT_DATASETS = ['sift']
 
@@ -37,33 +37,33 @@ def to_fvecs(filename, data):
     out.view(_np.int32)[:, 0] = d
     out.tofile(filename)
 
-def find_centroid_file(rtiva_path, dataset):
+def find_centroid_file(drift_path, dataset):
 
     nlist_env = os.environ.get('NLIST')
     if nlist_env:
-        cand = os.path.join(rtiva_path, f'{dataset}_centroid_{nlist_env}.fvecs')
+        cand = os.path.join(drift_path, f'{dataset}_centroid_{nlist_env}.fvecs')
         if os.path.exists(cand):
             return cand
         print(f'[warn] $NLIST={nlist_env} but {cand} missing — globbing instead')
-    matches = sorted(glob.glob(os.path.join(rtiva_path, f'{dataset}_centroid_*.fvecs')))
+    matches = sorted(glob.glob(os.path.join(drift_path, f'{dataset}_centroid_*.fvecs')))
     return matches[0] if matches else None
 
 def main(datasets, intra_cluster=False):
     for dataset in datasets:
         np.random.seed(0)
 
-        rtiva_path  = os.path.join(RTIVA_DATA, dataset)
+        drift_path  = os.path.join(DRIFT_DATA, dataset)
 
         base_path = None
-        for cand in (os.path.join(rtiva_path, f'{dataset}_base.fvecs'),
+        for cand in (os.path.join(drift_path, f'{dataset}_base.fvecs'),
                      os.path.join(DADE_DATA,  dataset, f'{dataset}_base.fvecs')):
             if os.path.exists(cand):
                 base_path = cand; break
-        P_path        = os.path.join(rtiva_path, 'RTIVA_P_full.fvecs')
-        LMD_path      = os.path.join(rtiva_path, 'RTIVA_LMD_full.fvecs')
-        centroid_path = find_centroid_file(rtiva_path, dataset)
-        out_dir       = os.path.join(rtiva_path,
-                                     'RTIVA_E_intra' if intra_cluster else 'RTIVA_E')
+        P_path        = os.path.join(drift_path, 'DRIFT_P_full.fvecs')
+        LMD_path      = os.path.join(drift_path, 'DRIFT_LMD_full.fvecs')
+        centroid_path = find_centroid_file(drift_path, dataset)
+        out_dir       = os.path.join(drift_path,
+                                     'DRIFT_E_intra' if intra_cluster else 'DRIFT_E')
         os.makedirs(out_dir, exist_ok=True)
 
         for p in (base_path, P_path, LMD_path, centroid_path):
@@ -80,7 +80,7 @@ def main(datasets, intra_cluster=False):
             N, D = X.shape
             K = C.shape[0]
 
-            _asgf = os.path.join(rtiva_path, f'{dataset}_assign.npy')
+            _asgf = os.path.join(drift_path, f'{dataset}_assign.npy')
             if os.path.exists(_asgf):
                 print(f"Reusing shared assignment {_asgf}")
                 assign = np.load(_asgf).ravel()

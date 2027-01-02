@@ -59,8 +59,8 @@ int main(int argc, char* argv[]) {
     sub("load", t);
 
     t = now_s();
-    RTIVA r;
-    r.N = X.n; r.D = X.d; r.C = Cm.n; r.pca_dims = Pm.n; r.n_words = hamming_words(r.pca_dims); r.cand_stride = rtiva_cand_stride(r.n_words);
+    DRIFT r;
+    r.N = X.n; r.D = X.d; r.C = Cm.n; r.pca_dims = Pm.n; r.n_words = hamming_words(r.pca_dims); r.cand_stride = drift_cand_stride(r.n_words);
     const size_t N = r.N, D = r.D, C = r.C, pca_dims = r.pca_dims, n_words = r.n_words, cand_stride = r.cand_stride;
     assert(Pm.d == D); assert(Cm.d == D); assert((size_t)Lm.d == pca_dims); assert(Pf.n == D && Pf.d == D); assert((size_t)Lf.d == D);
     r.centroids = new float[C * D]; r.pca_proj = new float[pca_dims * D]; r.pca_centroid_proj = new float[C * pca_dims];
@@ -82,12 +82,12 @@ int main(int argc, char* argv[]) {
     if (assign_path[0]) {
         assign = load_npy_ids(assign_path, N);
         #pragma omp parallel for schedule(static)
-        for (long i = 0; i < (long)N; ++i) { int c = assign[i]; if (c < 0 || (size_t)c >= C) { fprintf(stderr, "bad id %d at %ld\n", c, i); exit(2); } adist[i] = rtiva_sqr_dist(X.data + i * D, centroids + c * D, (int)D); }
+        for (long i = 0; i < (long)N; ++i) { int c = assign[i]; if (c < 0 || (size_t)c >= C) { fprintf(stderr, "bad id %d at %ld\n", c, i); exit(2); } adist[i] = drift_sqr_dist(X.data + i * D, centroids + c * D, (int)D); }
     } else {
         #pragma omp parallel for schedule(static)
         for (long i = 0; i < (long)N; ++i) {
             float best = std::numeric_limits<float>::max(); int best_c = 0;
-            for (size_t c = 0; c < C; ++c) { float d = rtiva_sqr_dist(X.data + i * D, centroids + c * D, (int)D); if (d < best) { best = d; best_c = (int)c; } }
+            for (size_t c = 0; c < C; ++c) { float d = drift_sqr_dist(X.data + i * D, centroids + c * D, (int)D); if (d < best) { best = d; best_c = (int)c; } }
             assign[i] = best_c; adist[i] = best;
         }
     }
@@ -195,7 +195,7 @@ int main(int argc, char* argv[]) {
         fprintf(stderr, "[check] max_abs_rotation_diff %.3g max_rel_norm_diff %.3g flipped_sign_bits %zu of %zu (%.3g%%)\n", max_rot, max_rel_norm, flips, bits, 100.0 * flips / (double)bits);
         sub("total", T0); return 0;
     }
-    std::cerr << "RTIVA index built (v2: " << (assign_path[0] ? "assignment reused" : "assignment recomputed") << (use_blas ? ", BLAS rotations" : ", scalar rotations (small D)") << "). N=" << N << " D=" << D << " C=" << C << " pca_dims=" << pca_dims << std::endl;
+    std::cerr << "DRIFT index built (v2: " << (assign_path[0] ? "assignment reused" : "assignment recomputed") << (use_blas ? ", BLAS rotations" : ", scalar rotations (small D)") << "). N=" << N << " D=" << D << " C=" << C << " pca_dims=" << pca_dims << std::endl;
     t = now_s(); r.save(index_path); sub("write", t);
     sub("total", T0);
     return 0;

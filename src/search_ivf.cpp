@@ -119,13 +119,13 @@ void test(const Matrix<float> &Q, const Matrix<unsigned> &G, const IVF &ivf, int
     }
 }
 
-void test_rtiva_rr(const Matrix<float>& Q, const Matrix<unsigned>& G,
-                   const RTIVA& rtiva, int k, float sigma)
+void test_drift_rr(const Matrix<float>& Q, const Matrix<unsigned>& G,
+                   const DRIFT& drift, int k, float sigma)
 {
-    Matrix<float> Qm(Q.n, rtiva.D);
-    std::memcpy(Qm.data, Q.data, (size_t)Q.n * rtiva.D * sizeof(float));
-    Matrix<float> Pf(rtiva.D, rtiva.D);
-    std::memcpy(Pf.data, rtiva.pca_full, (size_t)rtiva.D * rtiva.D * sizeof(float));
+    Matrix<float> Qm(Q.n, drift.D);
+    std::memcpy(Qm.data, Q.data, (size_t)Q.n * drift.D * sizeof(float));
+    Matrix<float> Pf(drift.D, drift.D);
+    std::memcpy(Pf.data, drift.pca_full, (size_t)drift.D * drift.D * sizeof(float));
     { Matrix<float> _warm = mul(Qm, Pf); (void)_warm; }
     double _best_us = 1e300;
     for (int _it = 0; _it < 5; ++_it) {
@@ -136,10 +136,10 @@ void test_rtiva_rr(const Matrix<float>& Q, const Matrix<unsigned>& G,
     }
     Matrix<float> Q_rot = mul(Qm, Pf);
 
-    Matrix<float> PprojT(rtiva.D, rtiva.pca_dims);
-    for (size_t p = 0; p < rtiva.pca_dims; ++p)
-        for (size_t kk = 0; kk < rtiva.D; ++kk)
-            PprojT.data[kk * rtiva.pca_dims + p] = rtiva.pca_proj[p * rtiva.D + kk];
+    Matrix<float> PprojT(drift.D, drift.pca_dims);
+    for (size_t p = 0; p < drift.pca_dims; ++p)
+        for (size_t kk = 0; kk < drift.D; ++kk)
+            PprojT.data[kk * drift.pca_dims + p] = drift.pca_proj[p * drift.D + kk];
     { Matrix<float> _warm2 = mul(Qm, PprojT); (void)_warm2; }
     double _best2_us = 1e300;
     for (int _it = 0; _it < 5; ++_it) {
@@ -160,8 +160,8 @@ void test_rtiva_rr(const Matrix<float>& Q, const Matrix<unsigned>& G,
         int          n_points = (full || cap > 0) ? 24 : 10;
         if (const char* e = getenv("NPROBE_POINTS")) { int v = atoi(e); if (v > 1) n_points = v; }
         const double frac     = full ? 1.0  : 0.4;
-        int max_nprobe = (int)((double)rtiva.C * frac);
-        if (cap > 0) max_nprobe = (cap < (int)rtiva.C) ? cap : (int)rtiva.C;
+        int max_nprobe = (int)((double)drift.C * frac);
+        if (cap > 0) max_nprobe = (cap < (int)drift.C) ? cap : (int)drift.C;
         if (max_nprobe < 1) max_nprobe = 1;
         if (!full && cap == 0 && max_nprobe > 1000) max_nprobe = 1000;
         int last = -1;
@@ -178,9 +178,9 @@ void test_rtiva_rr(const Matrix<float>& Q, const Matrix<unsigned>& G,
 
     const size_t n_q = Q.n;
 
-    cout << "# method=RTIVA-RR  sigma=" << sigma
-         << "  pca_dims=" << rtiva.pca_dims
-         << "  use_dim_mask=" << (rtiva.use_dim_mask ? 1 : 0) << endl;
+    cout << "# method=DRIFT-RR  sigma=" << sigma
+         << "  pca_dims=" << drift.pca_dims
+         << "  use_dim_mask=" << (drift.use_dim_mask ? 1 : 0) << endl;
     cout << "nprobe recall(%) QPS"
          << " cluster_visited ti_pruned hamming_pruned exact_dist total_dimensions"
          << endl;
@@ -189,26 +189,26 @@ void test_rtiva_rr(const Matrix<float>& Q, const Matrix<unsigned>& G,
     struct rusage run_start, run_end;
 
     qps_warmup(n_q, [&](size_t i){
-        ResultHeap _w = rtiva.search(Q.data      + i * Q.d,
-                                     Q_rot.data  + i * rtiva.D,
-                                     Pq_all.data + i * rtiva.pca_dims,
+        ResultHeap _w = drift.search(Q.data      + i * Q.d,
+                                     Q_rot.data  + i * drift.D,
+                                     Pq_all.data + i * drift.pca_dims,
                                      k, nprobes.empty() ? 1 : nprobes.back(), sigma);
         (void)_w;
     });
 
     for (auto nprobe : nprobes) {
-        rtiva_stats::clear();
+        drift_stats::clear();
         dade::clear();
         int correct = 0;
         double total_us = 0;
 
-        cerr << "[RTIVA-RR] nprobe=" << nprobe << " ..." << endl;
+        cerr << "[DRIFT-RR] nprobe=" << nprobe << " ..." << endl;
 
         for (size_t i = 0; i < n_q; ++i) {
             GetCurTime( &run_start);
-            ResultHeap KNNs = rtiva.search(Q.data      + i * Q.d,
-                                           Q_rot.data  + i * rtiva.D,
-                                           Pq_all.data + i * rtiva.pca_dims,
+            ResultHeap KNNs = drift.search(Q.data      + i * Q.d,
+                                           Q_rot.data  + i * drift.D,
+                                           Pq_all.data + i * drift.pca_dims,
                                            k, nprobe, sigma);
             GetCurTime( &run_end);
             GetTime(&run_start, &run_end, &usr_t, &sys_t);
@@ -228,36 +228,36 @@ void test_rtiva_rr(const Matrix<float>& Q, const Matrix<unsigned>& G,
         cout << nprobe
              << " " << recall * 100.0f
              << " " << qps
-             << " " << rtiva_stats::tot_cluster_visited
-             << " " << rtiva_stats::tot_ti_pruned
-             << " " << rtiva_stats::tot_hamming_pruned
-             << " " << rtiva_stats::tot_exact_dist
+             << " " << drift_stats::tot_cluster_visited
+             << " " << drift_stats::tot_ti_pruned
+             << " " << drift_stats::tot_hamming_pruned
+             << " " << drift_stats::tot_exact_dist
              << " " << dade::tot_dimension
              << endl;
     }
 }
 
-int run_rtiva_rr(char* index_path, char* query_path,
+int run_drift_rr(char* index_path, char* query_path,
                  char* groundtruth_path, char* result_path,
                  char* epsilon_path, int subk, float sigma)
 {
     Matrix<float>    Q(query_path);
     Matrix<unsigned> G(groundtruth_path);
 
-    RTIVA rtiva;
-    rtiva.load(index_path);
+    DRIFT drift;
+    drift.load(index_path);
 
-    if (const char* env = getenv("RTIVA_USE_MASK")) rtiva.use_dim_mask = (env[0] != '0');
-    cerr << "RTIVA-RR: use_dim_mask=" << (rtiva.use_dim_mask ? 1 : 0) << endl;
+    if (const char* env = getenv("DRIFT_USE_MASK")) drift.use_dim_mask = (env[0] != '0');
+    cerr << "DRIFT-RR: use_dim_mask=" << (drift.use_dim_mask ? 1 : 0) << endl;
 
-    dade::D       = (unsigned int)rtiva.D;
+    dade::D       = (unsigned int)drift.D;
     dade::USE_PCA = true;
     dade::lmds.clear();
     dade::epsilon.clear();
     dade::epsilon.push_back(1.0e10f);
     Matrix<float> E(epsilon_path);
-    for (size_t i = 0; i < rtiva.D; ++i) {
-        dade::lmds.push_back(rtiva.lmds_full[i]);
+    for (size_t i = 0; i < drift.D; ++i) {
+        dade::lmds.push_back(drift.lmds_full[i]);
         dade::epsilon.push_back(E.data[i]);
     }
     dade::cdf_lmd.clear();
@@ -265,7 +265,7 @@ int run_rtiva_rr(char* index_path, char* query_path,
 
     freopen(result_path, "a", stdout);
 
-    test_rtiva_rr(Q, G, rtiva, subk, sigma);
+    test_drift_rr(Q, G, drift, subk, sigma);
 
     return 0;
 }
@@ -354,7 +354,7 @@ int main(int argc, char * argv[]) {
     }
 
     if (randomize == 5)
-        return run_rtiva_rr(index_path, query_path, groundtruth_path,
+        return run_drift_rr(index_path, query_path, groundtruth_path,
                             result_path, epsilon_path, subk, sigma);
 
     Matrix<float> Q(query_path);

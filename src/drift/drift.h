@@ -24,14 +24,14 @@
 #include "dade.h"
 #include "profile.h"
 
-static inline float rtiva_sqr_dist(const float* __restrict__ a,
+static inline float drift_sqr_dist(const float* __restrict__ a,
                                     const float* __restrict__ b, int D) {
     float ret = 0;
     for (int i = 0; i < D; ++i) { float t = a[i] - b[i]; ret += t * t; }
     return ret;
 }
 
-static inline float rtiva_sqr_dist_thresh(const float* __restrict__ a,
+static inline float drift_sqr_dist_thresh(const float* __restrict__ a,
                                           const float* __restrict__ b,
                                           int D, float thresh) {
     float res = 0;
@@ -51,7 +51,7 @@ static inline float rtiva_sqr_dist_thresh(const float* __restrict__ a,
     return res;
 }
 
-namespace rtiva_stats {
+namespace drift_stats {
     unsigned long long tot_cluster_visited = 0;
     unsigned long long tot_ti_pruned       = 0;
     unsigned long long tot_candidates      = 0;
@@ -117,18 +117,18 @@ static inline int hamming_dist(const uint64_t* a, const uint64_t* b, size_t nw) 
 }
 
 
-static inline size_t rtiva_cand_stride(size_t n_words) {
+static inline size_t drift_cand_stride(size_t n_words) {
     size_t raw = 12 + n_words * 8;
     return ((raw + 31) / 32) * 32;
 }
 
-static inline uint32_t        rtiva_slot_id  (const char* p) { return *(const uint32_t*)(p +  0); }
-static inline float           rtiva_slot_d2c (const char* p) { return *(const float*   )(p +  4); }
-static inline float           rtiva_slot_norm(const char* p) { return *(const float*   )(p +  8); }
-static inline const uint64_t* rtiva_slot_hcd (const char* p) { return  (const uint64_t*)(p + 12); }
+static inline uint32_t        drift_slot_id  (const char* p) { return *(const uint32_t*)(p +  0); }
+static inline float           drift_slot_d2c (const char* p) { return *(const float*   )(p +  4); }
+static inline float           drift_slot_norm(const char* p) { return *(const float*   )(p +  8); }
+static inline const uint64_t* drift_slot_hcd (const char* p) { return  (const uint64_t*)(p + 12); }
 
 
-class RTIVA {
+class DRIFT {
 public:
     size_t N;
     size_t D;
@@ -177,14 +177,14 @@ public:
     void build_simd_layout(size_t pw, bool huge);
     inline float simd_d2c(size_t s) const { return ((const float*)(blk + (s >> 4) * blk_stride))[s & 15]; }
 
-    RTIVA();
-    RTIVA(const Matrix<float>& X,
+    DRIFT();
+    DRIFT(const Matrix<float>& X,
           const Matrix<float>& _centroids,
           const Matrix<float>& _pca_proj,
           const Matrix<float>& _eigenvalues,
           const Matrix<float>& _pca_full,
           const Matrix<float>& _lmds_full);
-    ~RTIVA();
+    ~DRIFT();
 
     ResultHeap search(const float* query,
                       const float* q_rot, const float* Pq,
@@ -201,7 +201,7 @@ public:
 };
 
 
-RTIVA::RTIVA()
+DRIFT::DRIFT()
     : N(0), D(0), C(0), pca_dims(0), n_words(0), cand_stride(0),
       centroids(nullptr), start(nullptr), len(nullptr),
       pca_proj(nullptr), pca_centroid_proj(nullptr),
@@ -210,7 +210,7 @@ RTIVA::RTIVA()
       dim_mask(nullptr), K_mask(nullptr) {}
 
 
-RTIVA::RTIVA(const Matrix<float>& X,
+DRIFT::DRIFT(const Matrix<float>& X,
              const Matrix<float>& _centroids,
              const Matrix<float>& _pca_proj,
              const Matrix<float>& _eigenvalues,
@@ -222,7 +222,7 @@ RTIVA::RTIVA(const Matrix<float>& X,
     C        = _centroids.n;
     pca_dims = _pca_proj.n;
     n_words  = hamming_words(pca_dims);
-    cand_stride = rtiva_cand_stride(n_words);
+    cand_stride = drift_cand_stride(n_words);
 
     assert(_pca_proj.d == D);
     assert(_centroids.d == D);
@@ -269,7 +269,7 @@ RTIVA::RTIVA(const Matrix<float>& X,
         float best = std::numeric_limits<float>::max();
         int   best_c = 0;
         for (size_t c = 0; c < C; ++c) {
-            float d = rtiva_sqr_dist(X.data + i * D, centroids + c * D, (int)D);
+            float d = drift_sqr_dist(X.data + i * D, centroids + c * D, (int)D);
             if (d < best) { best = d; best_c = (int)c; }
         }
         assign[i] = best_c; adist[i] = best;
@@ -358,12 +358,12 @@ RTIVA::RTIVA(const Matrix<float>& X,
         }
     }
 
-    std::cerr << "RTIVA index built. N=" << N << " D=" << D << " C=" << C
+    std::cerr << "DRIFT index built. N=" << N << " D=" << D << " C=" << C
               << " pca_dims=" << pca_dims
               << " cand_stride=" << cand_stride << std::endl;
 }
 
-RTIVA::~RTIVA() {
+DRIFT::~DRIFT() {
     delete[] centroids;
     delete[] pca_proj;
     delete[] pca_centroid_proj;
@@ -382,7 +382,7 @@ RTIVA::~RTIVA() {
 }
 
 template<bool USE_MASK>
-static void rtiva_search_one_impl(
+static void drift_search_one_impl(
     const float* __restrict__ query,
     const float* __restrict__ q_rot,
     const float* __restrict__ Pq,
@@ -411,7 +411,7 @@ static void rtiva_search_one_impl(
     std::vector<std::pair<float,int>> cdists(C);
     for (size_t c = 0; c < C; ++c)
         cdists[c] = std::make_pair(
-            rtiva_sqr_dist(query, centroids + c * D, (int)D), (int)c);
+            drift_sqr_dist(query, centroids + c * D, (int)D), (int)c);
     std::partial_sort(cdists.begin(), cdists.begin() + (int)nprobe, cdists.end());
 
 
@@ -422,8 +422,8 @@ static void rtiva_search_one_impl(
     if (lut_vec.size() != pca_dims + 1) { lut_vec.assign(pca_dims + 1, 0.0f); lut_K = -1.0f; }
     float* const cos_lut = lut_vec.data();
 
-    static const bool NO_TI      = [](){ const char* e=getenv("RTIVA_NO_TI");      return e && e[0] && e[0]!='0'; }();
-    static const bool NO_HAMMING = [](){ const char* e=getenv("RTIVA_NO_HAMMING"); return e && e[0] && e[0]!='0'; }();
+    static const bool NO_TI      = [](){ const char* e=getenv("DRIFT_NO_TI");      return e && e[0] && e[0]!='0'; }();
+    static const bool NO_HAMMING = [](){ const char* e=getenv("DRIFT_NO_HAMMING"); return e && e[0] && e[0]!='0'; }();
     static const bool LUT_HOIST  = [](){ const char* e=getenv("DRIFT_LUT_HOIST");  return !(e && e[0]=='0'); }();
 
     bool lut_ready = false;
@@ -496,11 +496,11 @@ static void rtiva_search_one_impl(
         while (jlo < jhi) {
             size_t m = (jlo + jhi) / 2;
             const char* pm = cand_meta + (base + m) * cand_stride;
-            if (rtiva_slot_d2c(pm) < lo_d2) jlo = m + 1;
+            if (drift_slot_d2c(pm) < lo_d2) jlo = m + 1;
             else jhi = m;
         }
 #if defined(PROFILE_TIME)
-        rtiva_stats::prof_ti += prof_cycles() - _tbs0;
+        drift_stats::prof_ti += prof_cycles() - _tbs0;
 #endif
         if (NO_TI) jlo = 0;
 
@@ -508,7 +508,7 @@ static void rtiva_search_one_impl(
         const unsigned long long _cl0 = prof_cycles();
 #endif
         static const bool BYPASS_GATE_TI = [](){
-            const char* e = getenv("RTIVA_NO_GATE_TI");
+            const char* e = getenv("DRIFT_NO_GATE_TI");
             return e && e[0] != '0';
         }();
 
@@ -527,14 +527,14 @@ static void rtiva_search_one_impl(
                                             (void*)q_rot, 0.0f, 0);
 #if defined(PROFILE_PRUNE)
                 if (tmp <= 0) {
-                    rtiva_stats::tot_dco_dropped++;
-                    if (rtiva_stats::cur_gt &&
-                        rtiva_stats::cur_gt->count(rtiva_slot_id(p)))
-                        rtiva_stats::false_dco++;
+                    drift_stats::tot_dco_dropped++;
+                    if (drift_stats::cur_gt &&
+                        drift_stats::cur_gt->count(drift_slot_id(p)))
+                        drift_stats::false_dco++;
                 }
 #endif
                 if (tmp >= 0) {
-                    KNNs.emplace(tmp, (int)rtiva_slot_id(p));
+                    KNNs.emplace(tmp, (int)drift_slot_id(p));
                     if (KNNs.size() > k) KNNs.pop();
                     if (KNNs.size() == k && KNNs.top().first < distK) {
                         distK = KNNs.top().first;
@@ -547,14 +547,14 @@ static void rtiva_search_one_impl(
 
         for (j = jlo; j < sz; ++j) {
             const char* p = cand_meta + (base + j) * cand_stride;
-            float d2c = rtiva_slot_d2c(p);
+            float d2c = drift_slot_d2c(p);
             if (!NO_TI && d2c > hi_d2) { j_top_skipped = j; break; }
             entered++;
 
             stats_cand++;
 
           if (!NO_HAMMING) {
-            const uint64_t* xbits = rtiva_slot_hcd(p);
+            const uint64_t* xbits = drift_slot_hcd(p);
             int H = 0;
             if constexpr (USE_MASK) {
                 for (size_t w = 0; w < n_words; ++w)
@@ -566,15 +566,15 @@ static void rtiva_search_one_impl(
 
             float cos_ub = cos_lut[H];
 
-            float nx   = rtiva_slot_norm(p);
+            float nx   = drift_slot_norm(p);
             float d2_lb = norm2_q + nx * nx - 2.0f * norm_q * nx * cos_ub;
 
             if (d2_lb > distK) {
                 stats_pruned++;
 #if defined(PROFILE_PRUNE)
-                if (rtiva_stats::cur_gt &&
-                    rtiva_stats::cur_gt->count(rtiva_slot_id(p)))
-                    rtiva_stats::false_hamming++;
+                if (drift_stats::cur_gt &&
+                    drift_stats::cur_gt->count(drift_slot_id(p)))
+                    drift_stats::false_hamming++;
 #endif
                 continue;
             }
@@ -587,14 +587,14 @@ static void rtiva_search_one_impl(
                                         (void*)q_rot, 0.0f, 0);
 #if defined(PROFILE_PRUNE)
             if (tmp <= 0) {
-                rtiva_stats::tot_dco_dropped++;
-                if (rtiva_stats::cur_gt &&
-                    rtiva_stats::cur_gt->count(rtiva_slot_id(p)))
-                    rtiva_stats::false_dco++;
+                drift_stats::tot_dco_dropped++;
+                if (drift_stats::cur_gt &&
+                    drift_stats::cur_gt->count(drift_slot_id(p)))
+                    drift_stats::false_dco++;
             }
 #endif
             if (tmp >= 0) {
-                KNNs.emplace(tmp, (int)rtiva_slot_id(p));
+                KNNs.emplace(tmp, (int)drift_slot_id(p));
                 if (KNNs.size() > k) KNNs.pop();
                 if (KNNs.size() == k && KNNs.top().first < distK) {
                     distK = KNNs.top().first;
@@ -606,23 +606,23 @@ static void rtiva_search_one_impl(
         }
 cluster_done:
 #if defined(PROFILE_TIME)
-        rtiva_stats::prof_cand_loop += prof_cycles() - _cl0;
+        drift_stats::prof_cand_loop += prof_cycles() - _cl0;
 #endif
         stats_ti_pruned += (sz - entered);
 #if defined(PROFILE_PRUNE)
-        if (rtiva_stats::cur_gt) {
-            const auto& _gt = *rtiva_stats::cur_gt;
+        if (drift_stats::cur_gt) {
+            const auto& _gt = *drift_stats::cur_gt;
             for (size_t s = 0; s < jlo; ++s)
-                if (_gt.count(rtiva_slot_id(cand_meta + (base + s) * cand_stride)))
-                    rtiva_stats::false_ti++;
+                if (_gt.count(drift_slot_id(cand_meta + (base + s) * cand_stride)))
+                    drift_stats::false_ti++;
             for (size_t s = j_top_skipped; s < sz; ++s)
-                if (_gt.count(rtiva_slot_id(cand_meta + (base + s) * cand_stride)))
-                    rtiva_stats::false_ti++;
+                if (_gt.count(drift_slot_id(cand_meta + (base + s) * cand_stride)))
+                    drift_stats::false_ti++;
         }
 #endif
     }
 #if defined(PROFILE_TIME)
-    rtiva_stats::prof_total += prof_cycles() - _kt0;
+    drift_stats::prof_total += prof_cycles() - _kt0;
 #endif
 }
 
@@ -662,8 +662,8 @@ static void prog_lut_build(ProgLutCache& L, float sigma, float sadd,
     std::cerr << "  sigma=" << sigma << " sigma_add=" << sadd << std::endl;
 }
 
-static void rtiva_search_one_prog(
-    const RTIVA& R,
+static void drift_search_one_prog(
+    const DRIFT& R,
     const float* __restrict__ query,
     const float* __restrict__ q_rot,
     const float* __restrict__ Pq,
@@ -694,7 +694,7 @@ static void rtiva_search_one_prog(
     std::vector<std::pair<float,int>> cdists(C);
     for (size_t c = 0; c < C; ++c)
         cdists[c] = std::make_pair(
-            rtiva_sqr_dist(query, R.centroids + c * D, (int)D), (int)c);
+            drift_sqr_dist(query, R.centroids + c * D, (int)D), (int)c);
     std::partial_sort(cdists.begin(), cdists.begin() + (int)nprobe, cdists.end());
 
     std::vector<float>    proj_q(pca_dims);
@@ -789,7 +789,7 @@ static void rtiva_search_one_prog(
         }
         stats_ti_pruned += (sz - entered);
     }
-    for (int i = 0; i < 32; ++i) rtiva_stats::ck_hist[i] += ck_hist[i];
+    for (int i = 0; i < 32; ++i) drift_stats::ck_hist[i] += ck_hist[i];
 }
 
 #ifdef DRIFT_HAVE_SIMD
@@ -880,8 +880,8 @@ static void qmask_lut_build(QMaskLut& Q, float sigma, float sadd, float frac, co
 struct SimdDcoTab { std::mutex mx; int D = 0; std::vector<float> rat; };
 static SimdDcoTab& simd_dco_tab() { static SimdDcoTab t; return t; }
 
-static void rtiva_search_one_simd(
-    const RTIVA& R,
+static void drift_search_one_simd(
+    const DRIFT& R,
     const float* __restrict__ query,
     const float* __restrict__ q_rot,
     const float* __restrict__ Pq,
@@ -1117,11 +1117,11 @@ static void rtiva_search_one_simd(
 #ifdef COUNT_DIMENSION
     if (R.simd_dco) dade::tot_dimension += dims;
 #endif
-    for (int i = 0; i < 32; ++i) rtiva_stats::ck_hist[i] += ck_hist[i];
+    for (int i = 0; i < 32; ++i) drift_stats::ck_hist[i] += ck_hist[i];
 }
 #endif
 
-static inline void rtiva_search_one(
+static inline void drift_search_one(
     const float* __restrict__ query,
     const float* __restrict__ q_rot,
     const float* __restrict__ Pq,
@@ -1141,19 +1141,19 @@ static inline void rtiva_search_one(
     unsigned long long& cand, unsigned long long& pruned,
     unsigned long long& exact)
 {
-#define _RTIVA_DISPATCH(M)                                                             \
-    rtiva_search_one_impl<M>(query, q_rot, Pq, k, nprobe, sigma, distK,               \
+#define _DRIFT_DISPATCH(M)                                                             \
+    drift_search_one_impl<M>(query, q_rot, Pq, k, nprobe, sigma, distK,               \
         D, C, pca_dims, n_words, cand_stride,                                          \
         centroids, pca_centroid_proj,                                                  \
         starts, lens, cand_meta, raw_data, dim_mask_arr, K_mask_arr,                   \
         KNNs, clv, tip, cand, pruned, exact)
-    if (use_mask) _RTIVA_DISPATCH(true);
-    else          _RTIVA_DISPATCH(false);
-#undef _RTIVA_DISPATCH
+    if (use_mask) _DRIFT_DISPATCH(true);
+    else          _DRIFT_DISPATCH(false);
+#undef _DRIFT_DISPATCH
 }
 
 
-ResultHeap RTIVA::search(const float* query,
+ResultHeap DRIFT::search(const float* query,
                          const float* q_rot, const float* Pq,
                          size_t k, size_t nprobe,
                          float sigma, float distK) const
@@ -1163,18 +1163,18 @@ ResultHeap RTIVA::search(const float* query,
 #ifdef DRIFT_HAVE_SIMD
     if (simd) {
         unsigned long long sigw = 0;
-        rtiva_search_one_simd(*this, query, q_rot, Pq, k, nprobe, sigma, distK,
+        drift_search_one_simd(*this, query, q_rot, Pq, k, nprobe, sigma, distK,
                               KNNs, clv, tip, cand, pruned, exact, sigw);
-        rtiva_stats::tot_sig_words += sigw;
+        drift_stats::tot_sig_words += sigw;
     } else
 #endif
     if (prog) {
         unsigned long long sigw = 0;
-        rtiva_search_one_prog(*this, query, q_rot, Pq, k, nprobe, sigma, distK,
+        drift_search_one_prog(*this, query, q_rot, Pq, k, nprobe, sigma, distK,
                               KNNs, clv, tip, cand, pruned, exact, sigw);
-        rtiva_stats::tot_sig_words += sigw;
+        drift_stats::tot_sig_words += sigw;
     } else {
-    rtiva_search_one(query, q_rot, Pq, k, nprobe, sigma, distK,
+    drift_search_one(query, q_rot, Pq, k, nprobe, sigma, distK,
                      D, C, pca_dims, n_words, cand_stride,
                      centroids, pca_centroid_proj,
                      start, len, cand_meta, raw_data,
@@ -1182,16 +1182,16 @@ ResultHeap RTIVA::search(const float* query,
                      use_dim_mask,
                      KNNs, clv, tip, cand, pruned, exact);
     }
-    rtiva_stats::tot_cluster_visited += clv;
-    rtiva_stats::tot_ti_pruned       += tip;
-    rtiva_stats::tot_candidates      += cand;
-    rtiva_stats::tot_hamming_pruned  += pruned;
-    rtiva_stats::tot_exact_dist      += exact;
+    drift_stats::tot_cluster_visited += clv;
+    drift_stats::tot_ti_pruned       += tip;
+    drift_stats::tot_candidates      += cand;
+    drift_stats::tot_hamming_pruned  += pruned;
+    drift_stats::tot_exact_dist      += exact;
     return KNNs;
 }
 
 
-void RTIVA::search_batch(size_t n_q, const float* queries,
+void DRIFT::search_batch(size_t n_q, const float* queries,
                          size_t k, size_t nprobe, float sigma,
                          int* labels, float* dists) const
 {
@@ -1213,7 +1213,7 @@ void RTIVA::search_batch(size_t n_q, const float* queries,
     for (int qi = 0; qi < (int)n_q; ++qi) {
         int tid = omp_get_thread_num();
         ResultHeap KNNs;
-        rtiva_search_one(queries + (size_t)qi * D,
+        drift_search_one(queries + (size_t)qi * D,
                          Q_rot.data + (size_t)qi * D,
                          Q_pca.data + (size_t)qi * pca_dims,
                          k, nprobe, sigma,
@@ -1240,16 +1240,16 @@ void RTIVA::search_batch(size_t n_q, const float* queries,
     }
 
     for (int t = 0; t < max_t; ++t) {
-        rtiva_stats::tot_cluster_visited += t_clv[t];
-        rtiva_stats::tot_ti_pruned       += t_tip[t];
-        rtiva_stats::tot_candidates      += t_cand[t];
-        rtiva_stats::tot_hamming_pruned  += t_pruned[t];
-        rtiva_stats::tot_exact_dist      += t_exact[t];
+        drift_stats::tot_cluster_visited += t_clv[t];
+        drift_stats::tot_ti_pruned       += t_tip[t];
+        drift_stats::tot_candidates      += t_cand[t];
+        drift_stats::tot_hamming_pruned  += t_pruned[t];
+        drift_stats::tot_exact_dist      += t_exact[t];
     }
 }
 
 
-void RTIVA::save(const char* filename) const {
+void DRIFT::save(const char* filename) const {
     std::ofstream out(filename, std::ios::binary);
     if (!out.is_open()) throw std::runtime_error("Cannot open index file for writing");
 
@@ -1275,7 +1275,7 @@ void RTIVA::save(const char* filename) const {
     out.close();
 }
 
-void RTIVA::load(const char* filename) {
+void DRIFT::load(const char* filename) {
     std::ifstream in(filename, std::ios::binary);
     if (!in.is_open()) throw std::runtime_error(std::string("Cannot open index: ") + filename);
 
@@ -1286,7 +1286,7 @@ void RTIVA::load(const char* filename) {
     in.read((char*)&n_words,     sizeof(size_t));
     in.read((char*)&cand_stride, sizeof(size_t));
 
-    std::cerr << "RTIVA load: N=" << N << " D=" << D << " C=" << C
+    std::cerr << "DRIFT load: N=" << N << " D=" << D << " C=" << C
               << " pca_dims=" << pca_dims << " cand_stride=" << cand_stride << std::endl;
 
     centroids         = new float [C * D];
@@ -1350,7 +1350,7 @@ void RTIVA::load(const char* filename) {
     }
 }
 
-void RTIVA::build_simd_layout(size_t pw, bool huge) {
+void DRIFT::build_simd_layout(size_t pw, bool huge) {
     prefix_words = std::min(pw, n_words);
     tail_words   = n_words - prefix_words;
     blk_stride   = 128 + 128 * prefix_words;
@@ -1385,22 +1385,22 @@ void RTIVA::build_simd_layout(size_t pw, bool huge) {
             size_t s = (size_t)b * 16 + l;
             if (s >= N) break;
             const char* src = cand_meta + s * cand_stride;
-            ((float*)Bp)[l]        = rtiva_slot_d2c(src);
-            ((float*)(Bp + 64))[l] = rtiva_slot_norm(src);
-            sids[s]                = rtiva_slot_id(src);
-            const uint64_t* w = rtiva_slot_hcd(src);
+            ((float*)Bp)[l]        = drift_slot_d2c(src);
+            ((float*)(Bp + 64))[l] = drift_slot_norm(src);
+            sids[s]                = drift_slot_id(src);
+            const uint64_t* w = drift_slot_hcd(src);
             for (size_t kk = 0; kk < prefix_words; ++kk) ((uint64_t*)(Bp + 128 + kk * 128))[l] = w[kk];
             if (tail_words) std::memcpy(tail + s * tail_words, w + prefix_words, tail_words * 8);
         }
     }
     simd = true;
-    std::cerr << "RTIVA simd layout: blocks of 16, prefix_words=" << prefix_words << " tail_words=" << tail_words
+    std::cerr << "DRIFT simd layout: blocks of 16, prefix_words=" << prefix_words << " tail_words=" << tail_words
               << " blk_stride=" << blk_stride << " (" << blk_stride / 16 << " B/candidate) win=" << simd_win
               << " pf=" << simd_pf << " dco=" << simd_dco << " huge=" << huge
               << " ck_words=" << ck_words << " sigma_add=" << sigma_add << std::endl;
 }
 
-void RTIVA::build_prog_layout(size_t pw) {
+void DRIFT::build_prog_layout(size_t pw) {
     prefix_words = std::min(pw, n_words);
     tail_words   = n_words - prefix_words;
     pstride      = ((16 + 8 * prefix_words + 15) / 16) * 16;
@@ -1417,16 +1417,16 @@ void RTIVA::build_prog_layout(size_t pw) {
         const char* src = cand_meta + (size_t)s * cand_stride;
         char* dst = prefix + (size_t)s * pstride;
         std::memset(dst, 0, pstride);
-        *(float*   )(dst + 0) = rtiva_slot_d2c(src);
-        *(float*   )(dst + 4) = rtiva_slot_norm(src);
-        *(uint32_t*)(dst + 8) = rtiva_slot_id(src);
-        const uint64_t* w = rtiva_slot_hcd(src);
+        *(float*   )(dst + 0) = drift_slot_d2c(src);
+        *(float*   )(dst + 4) = drift_slot_norm(src);
+        *(uint32_t*)(dst + 8) = drift_slot_id(src);
+        const uint64_t* w = drift_slot_hcd(src);
         std::memcpy(dst + 16, w, prefix_words * 8);
         if (tail_words)
             std::memcpy(tail + (size_t)s * tail_words, w + prefix_words, tail_words * 8);
     }
     prog = true;
-    std::cerr << "RTIVA prog layout: prefix_words=" << prefix_words
+    std::cerr << "DRIFT prog layout: prefix_words=" << prefix_words
               << " tail_words=" << tail_words << " pstride=" << pstride
               << " ck_words=" << ck_words << " sigma_add=" << sigma_add << std::endl;
 }

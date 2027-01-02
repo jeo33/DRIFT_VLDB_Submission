@@ -703,7 +703,7 @@ namespace hnswlib {
 
         template <bool has_deletions, bool collect_metrics = false>
         std::priority_queue<std::pair<dist_t, tableint>, std::vector<std::pair<dist_t, tableint>>>
-        searchBaseLayerRTIVA(tableint ep_id, const void *data_point, size_t ef) const {
+        searchBaseLayerDRG(tableint ep_id, const void *data_point, size_t ef) const {
             VisitedList *vl = visited_list_pool_->getFreeVisitedList();
             vl_type *visited_array = vl->mass;
             vl_type visited_array_tag = vl->curV;
@@ -712,15 +712,15 @@ namespace hnswlib {
             std::priority_queue<std::pair<dist_t, tableint>, std::vector<std::pair<dist_t, tableint>>, CompareByFirst> candidate_set;
 
             const size_t D = *((size_t*)dist_func_param_);
-            const size_t P  = rtiva_pca_dims_;
-            const size_t NW = rtiva_n_words_;
+            const size_t P  = drg_pca_dims_;
+            const size_t NW = drg_n_words_;
             const float* q  = (const float*)data_point;
 
             std::vector<float> projq(P, 0.0f);
             for (size_t i = 0; i < P; i++) {
-                const float* row = rtiva_P_ + i * D;
+                const float* row = drg_P_ + i * D;
                 float v = 0;
-                for (size_t j = 0; j < D; j++) v += row[j] * (q[j] - rtiva_mean_[j]);
+                for (size_t j = 0; j < D; j++) v += row[j] * (q[j] - drg_mean_[j]);
                 projq[i] = v;
             }
             float norm2_q = 0, l1_q = 0;
@@ -732,8 +732,8 @@ namespace hnswlib {
             for (size_t i = 0; i < P; i++)
                 if (projq[i] >= 0.0f) qbits[i >> 6] |= (uint64_t(1) << (i & 63));
 
-            const float sigma   = rtiva_sigma_;
-            const float delta_g = sigma * (float)M_PI / (2.0f * std::sqrt(std::max(rtiva_peff_, 1.0f)));
+            const float sigma   = drg_sigma_;
+            const float delta_g = sigma * (float)M_PI / (2.0f * std::sqrt(std::max(drg_peff_, 1.0f)));
 
             dist_t lowerBound;
             {
@@ -770,22 +770,22 @@ namespace hnswlib {
                         if (top_candidates.size() > ef) top_candidates.pop();
                         lowerBound = top_candidates.top().first;
                     } else {
-                        rtiva_tot_cand_++;
-                        const uint64_t* xb = rtiva_hcode_ + (size_t)cand * NW;
+                        drg_tot_cand_++;
+                        const uint64_t* xb = drg_hcode_ + (size_t)cand * NW;
                         int H = 0;
                         for (size_t w = 0; w < NW; w++)
                             H += __builtin_popcountll(qbits[w] ^ xb[w]);
-                        float nx     = rtiva_norm_[cand];
-                        float x0_use = std::min(x0_q, rtiva_x0_[cand]);
+                        float nx     = drg_norm_[cand];
+                        float x0_use = std::min(x0_q, drg_x0_[cand]);
                         float peff_x = (float)P * ((float)M_PI / 2.0f) * x0_use * x0_use;
-                        float delta  = (peff_x > rtiva_peff_)
+                        float delta  = (peff_x > drg_peff_)
                                        ? sigma * (float)M_PI / (2.0f * std::sqrt(peff_x))
                                        : delta_g;
                         float angle  = (float)M_PI * (float)H / (float)P - delta;
                         float cos_ub = (angle <= 0.0f) ? 1.0f : std::cos(angle);
                         float d2_lb  = norm2_q + nx*nx - 2.0f*norm_q*nx*cos_ub;
                         if (d2_lb > lowerBound) {
-                            rtiva_tot_pruned_++;
+                            drg_tot_pruned_++;
                             continue;
                         }
                         dist_t d = fstdistfunc_(data_point, getDataByInternalId(cand), dist_func_param_);
@@ -897,23 +897,23 @@ namespace hnswlib {
             ef_ = ef;
         }
 
-        bool      rtiva_enabled_  = false;
-        size_t    rtiva_pca_dims_ = 0;
-        size_t    rtiva_n_words_  = 0;
-        float     rtiva_peff_     = 0.0f;
-        float     rtiva_sigma_    = 2.0f;
-        float*    rtiva_mean_     = nullptr;
-        float*    rtiva_P_        = nullptr;
-        float*    rtiva_norm_     = nullptr;
-        float*    rtiva_x0_       = nullptr;
-        uint64_t* rtiva_hcode_    = nullptr;
-        mutable unsigned long long rtiva_tot_cand_   = 0;
-        mutable unsigned long long rtiva_tot_pruned_ = 0;
+        bool      drg_enabled_  = false;
+        size_t    drg_pca_dims_ = 0;
+        size_t    drg_n_words_  = 0;
+        float     drg_peff_     = 0.0f;
+        float     drg_sigma_    = 2.0f;
+        float*    drg_mean_     = nullptr;
+        float*    drg_P_        = nullptr;
+        float*    drg_norm_     = nullptr;
+        float*    drg_x0_       = nullptr;
+        uint64_t* drg_hcode_    = nullptr;
+        mutable unsigned long long drg_tot_cand_   = 0;
+        mutable unsigned long long drg_tot_pruned_ = 0;
 
-        void loadRTIVASidecar(const std::string& path, float sigma) {
+        void loadDRGSidecar(const std::string& path, float sigma) {
             std::ifstream in(path, std::ios::binary);
             if (!in.is_open())
-                throw std::runtime_error("cannot open RTIVA sidecar: " + path);
+                throw std::runtime_error("cannot open DRG sidecar: " + path);
             int magic, D, pca_dims, N, n_words;
             in.read((char*)&magic,    sizeof(int));
             in.read((char*)&D,        sizeof(int));
@@ -921,41 +921,41 @@ namespace hnswlib {
             in.read((char*)&N,        sizeof(int));
             in.read((char*)&n_words,  sizeof(int));
             if (magic != 0x52544856)
-                throw std::runtime_error("bad RTIVA sidecar magic: " + path);
+                throw std::runtime_error("bad DRG sidecar magic: " + path);
             if ((size_t)N != max_elements_)
-                throw std::runtime_error("RTIVA sidecar N mismatch with index");
-            in.read((char*)&rtiva_peff_, sizeof(float));
-            rtiva_pca_dims_ = pca_dims;
-            rtiva_n_words_  = n_words;
-            rtiva_sigma_    = sigma;
-            rtiva_mean_ = new float[D];
-            rtiva_P_    = new float[(size_t)pca_dims * D];
-            rtiva_norm_ = new float[N];
-            rtiva_x0_   = new float[N];
-            rtiva_hcode_= new uint64_t[(size_t)N * n_words];
-            in.read((char*)rtiva_mean_, (size_t)D * sizeof(float));
-            in.read((char*)rtiva_P_,    (size_t)pca_dims * D * sizeof(float));
+                throw std::runtime_error("DRG sidecar N mismatch with index");
+            in.read((char*)&drg_peff_, sizeof(float));
+            drg_pca_dims_ = pca_dims;
+            drg_n_words_  = n_words;
+            drg_sigma_    = sigma;
+            drg_mean_ = new float[D];
+            drg_P_    = new float[(size_t)pca_dims * D];
+            drg_norm_ = new float[N];
+            drg_x0_   = new float[N];
+            drg_hcode_= new uint64_t[(size_t)N * n_words];
+            in.read((char*)drg_mean_, (size_t)D * sizeof(float));
+            in.read((char*)drg_P_,    (size_t)pca_dims * D * sizeof(float));
             std::vector<float> lambda(pca_dims);
             in.read((char*)lambda.data(), (size_t)pca_dims * sizeof(float));
             for (int i = 0; i < N; i++) {
-                in.read((char*)&rtiva_norm_[i], sizeof(float));
-                in.read((char*)&rtiva_x0_[i],   sizeof(float));
-                in.read((char*)(rtiva_hcode_ + (size_t)i * n_words),
+                in.read((char*)&drg_norm_[i], sizeof(float));
+                in.read((char*)&drg_x0_[i],   sizeof(float));
+                in.read((char*)(drg_hcode_ + (size_t)i * n_words),
                         (size_t)n_words * sizeof(uint64_t));
             }
-            rtiva_enabled_ = true;
-            std::cerr << "RTIVA sidecar loaded: N=" << N << " D=" << D
-                      << " pca_dims=" << pca_dims << " P_eff=" << rtiva_peff_
+            drg_enabled_ = true;
+            std::cerr << "DRG sidecar loaded: N=" << N << " D=" << D
+                      << " pca_dims=" << pca_dims << " P_eff=" << drg_peff_
                       << " sigma=" << sigma << std::endl;
         }
 
-        bool   rtiva_v2_enabled_ = false;
-        float* rtiva_mu_y_       = nullptr;
+        bool   drg_v2_enabled_ = false;
+        float* drg_mu_y_       = nullptr;
 
-        void loadRTIVAv2Sidecar(const std::string& path, float sigma) {
+        void loadDRGv2Sidecar(const std::string& path, float sigma) {
             std::ifstream in(path, std::ios::binary);
             if (!in.is_open())
-                throw std::runtime_error("cannot open RTIVA-v2 sidecar: " + path);
+                throw std::runtime_error("cannot open DRG-v2 sidecar: " + path);
             int magic, D, pca_dims, N, n_words;
             in.read((char*)&magic,    sizeof(int));
             in.read((char*)&D,        sizeof(int));
@@ -963,33 +963,33 @@ namespace hnswlib {
             in.read((char*)&N,        sizeof(int));
             in.read((char*)&n_words,  sizeof(int));
             if (magic != 0x52544832)
-                throw std::runtime_error("bad RTIVA-v2 sidecar magic: " + path);
+                throw std::runtime_error("bad DRG-v2 sidecar magic: " + path);
             if ((size_t)N != max_elements_)
-                throw std::runtime_error("RTIVA-v2 sidecar N mismatch with index");
-            in.read((char*)&rtiva_peff_, sizeof(float));
-            rtiva_pca_dims_ = pca_dims;
-            rtiva_n_words_  = n_words;
-            rtiva_sigma_    = sigma;
-            rtiva_mu_y_ = new float[D];
-            rtiva_norm_ = new float[N];
-            rtiva_x0_   = new float[N];
-            rtiva_hcode_= new uint64_t[(size_t)N * n_words];
-            in.read((char*)rtiva_mu_y_, (size_t)D * sizeof(float));
+                throw std::runtime_error("DRG-v2 sidecar N mismatch with index");
+            in.read((char*)&drg_peff_, sizeof(float));
+            drg_pca_dims_ = pca_dims;
+            drg_n_words_  = n_words;
+            drg_sigma_    = sigma;
+            drg_mu_y_ = new float[D];
+            drg_norm_ = new float[N];
+            drg_x0_   = new float[N];
+            drg_hcode_= new uint64_t[(size_t)N * n_words];
+            in.read((char*)drg_mu_y_, (size_t)D * sizeof(float));
             for (int i = 0; i < N; i++) {
-                in.read((char*)&rtiva_norm_[i], sizeof(float));
-                in.read((char*)&rtiva_x0_[i],   sizeof(float));
-                in.read((char*)(rtiva_hcode_ + (size_t)i * n_words),
+                in.read((char*)&drg_norm_[i], sizeof(float));
+                in.read((char*)&drg_x0_[i],   sizeof(float));
+                in.read((char*)(drg_hcode_ + (size_t)i * n_words),
                         (size_t)n_words * sizeof(uint64_t));
             }
-            rtiva_v2_enabled_ = true;
-            std::cerr << "RTIVA-v2 sidecar loaded: N=" << N << " D=" << D
-                      << " pca_dims=" << pca_dims << " P_eff=" << rtiva_peff_
+            drg_v2_enabled_ = true;
+            std::cerr << "DRG-v2 sidecar loaded: N=" << N << " D=" << D
+                      << " pca_dims=" << pca_dims << " P_eff=" << drg_peff_
                       << " sigma=" << sigma << std::endl;
         }
 
         template <bool has_deletions, bool collect_metrics = false>
         std::priority_queue<std::pair<dist_t, tableint>, std::vector<std::pair<dist_t, tableint>>>
-        searchBaseLayerRTIVAv2(tableint ep_id, const void *data_point, size_t ef, size_t k) const {
+        searchBaseLayerDRGv2(tableint ep_id, const void *data_point, size_t ef, size_t k) const {
             VisitedList *vl = visited_list_pool_->getFreeVisitedList();
             vl_type *visited_array = vl->mass;
             vl_type visited_array_tag = vl->curV;
@@ -998,12 +998,12 @@ namespace hnswlib {
             std::priority_queue<std::pair<dist_t, tableint>, std::vector<std::pair<dist_t, tableint>>> top_candidates;
             std::priority_queue<std::pair<dist_t, tableint>, std::vector<std::pair<dist_t, tableint>>, CompareByFirst> candidate_set;
 
-            const size_t P  = rtiva_pca_dims_;
-            const size_t NW = rtiva_n_words_;
+            const size_t P  = drg_pca_dims_;
+            const size_t NW = drg_n_words_;
             const float* q  = (const float*)data_point;
 
             std::vector<float> projq(P, 0.0f);
-            for (size_t i = 0; i < P; i++) projq[i] = q[i] - rtiva_mu_y_[i];
+            for (size_t i = 0; i < P; i++) projq[i] = q[i] - drg_mu_y_[i];
             float norm2_q = 0, l1_q = 0;
             for (size_t i = 0; i < P; i++) { norm2_q += projq[i]*projq[i]; l1_q += std::fabs(projq[i]); }
             float norm_q  = std::sqrt(norm2_q);
@@ -1013,8 +1013,8 @@ namespace hnswlib {
             for (size_t i = 0; i < P; i++)
                 if (projq[i] >= 0.0f) qbits[i >> 6] |= (uint64_t(1) << (i & 63));
 
-            const float sigma   = rtiva_sigma_;
-            const float delta_g = sigma * (float)M_PI / (2.0f * std::sqrt(std::max(rtiva_peff_, 1.0f)));
+            const float sigma   = drg_sigma_;
+            const float delta_g = sigma * (float)M_PI / (2.0f * std::sqrt(std::max(drg_peff_, 1.0f)));
 
             dist_t lowerBound;
             dist_t lowerBoundcan;
@@ -1057,15 +1057,15 @@ namespace hnswlib {
                         continue;
                     }
 
-                    rtiva_tot_cand_++;
-                    const uint64_t* xb = rtiva_hcode_ + (size_t)cand * NW;
+                    drg_tot_cand_++;
+                    const uint64_t* xb = drg_hcode_ + (size_t)cand * NW;
                     int H = 0;
                     for (size_t w = 0; w < NW; w++)
                         H += __builtin_popcountll(qbits[w] ^ xb[w]);
-                    float nx     = rtiva_norm_[cand];
-                    float x0_use = std::min(x0_q, rtiva_x0_[cand]);
+                    float nx     = drg_norm_[cand];
+                    float x0_use = std::min(x0_q, drg_x0_[cand]);
                     float peff_x = (float)P * ((float)M_PI / 2.0f) * x0_use * x0_use;
-                    float delta  = (peff_x > rtiva_peff_)
+                    float delta  = (peff_x > drg_peff_)
                                    ? sigma * (float)M_PI / (2.0f * std::sqrt(peff_x))
                                    : delta_g;
                     float angle  = (float)M_PI * (float)H / (float)P - delta;
@@ -1073,7 +1073,7 @@ namespace hnswlib {
                     float d2_lb  = norm2_q + nx*nx - 2.0f*norm_q*nx*cos_ub;
 
                     if (d2_lb > lowerBound) {
-                        rtiva_tot_pruned_++;
+                        drg_tot_pruned_++;
                         if (top_candidates.size() < ef || lowerBoundcan > d2_lb) {
                             top_candidates.emplace(d2_lb, cand);
                             candidate_set.emplace(-d2_lb, cand);
@@ -1737,16 +1737,16 @@ namespace hnswlib {
             if (num_deleted_) {
                 if(adaptive == 1) top_candidates=searchBaseLayerADstar<true,true>(currObj, query_data, std::max(ef_, k), k);
                 else if(adaptive == 2) top_candidates=searchBaseLayerAD<true,true>(currObj, query_data, std::max(ef_, k));
-                else if(adaptive == 3) top_candidates=searchBaseLayerRTIVA<true,true>(currObj, query_data, std::max(ef_, k));
-                else if(adaptive == 5) top_candidates=searchBaseLayerRTIVAv2<true,true>(currObj, query_data, std::max(ef_, k), k);
+                else if(adaptive == 3) top_candidates=searchBaseLayerDRG<true,true>(currObj, query_data, std::max(ef_, k));
+                else if(adaptive == 5) top_candidates=searchBaseLayerDRGv2<true,true>(currObj, query_data, std::max(ef_, k), k);
                 else if(adaptive == 8) top_candidates=searchBaseLayerPQ<true,true>(currObj, query_data, std::max(ef_, k));
                 else top_candidates=searchBaseLayerST<true,true>(currObj, query_data, std::max(ef_, k));
             }
             else{
                 if(adaptive == 1) top_candidates=searchBaseLayerADstar<true,true>(currObj, query_data, std::max(ef_, k), k);
                 else if(adaptive == 2) top_candidates=searchBaseLayerAD<true,true>(currObj, query_data, std::max(ef_, k));
-                else if(adaptive == 3) top_candidates=searchBaseLayerRTIVA<false,true>(currObj, query_data, std::max(ef_, k));
-                else if(adaptive == 5) top_candidates=searchBaseLayerRTIVAv2<false,true>(currObj, query_data, std::max(ef_, k), k);
+                else if(adaptive == 3) top_candidates=searchBaseLayerDRG<false,true>(currObj, query_data, std::max(ef_, k));
+                else if(adaptive == 5) top_candidates=searchBaseLayerDRGv2<false,true>(currObj, query_data, std::max(ef_, k), k);
                 else if(adaptive == 8) top_candidates=searchBaseLayerPQ<false,true>(currObj, query_data, std::max(ef_, k));
                 else top_candidates=searchBaseLayerST<false,true>(currObj, query_data, std::max(ef_, k));
             }

@@ -127,9 +127,9 @@ int main(int argc, char** argv) {
     Matrix<float>    Lm((char*)(data + "/LMD.fvecs").c_str());
     Matrix<float>    Em((char*)(data + "/E/0.10.fvecs").c_str());
     Matrix<float>    Cm((char*)(data + "/" + ds + "_centroid_1000.fvecs").c_str());
-    Matrix<float>    Rm((char*)(data + "/RTIVA_P_full.fvecs").c_str());
-    Matrix<float>    Lp((char*)(data + "/RTIVA_LMD_full.fvecs").c_str());
-    Matrix<float>    Ep((char*)(data + "/RTIVA_E/0.10.fvecs").c_str());
+    Matrix<float>    Rm((char*)(data + "/DRIFT_P_full.fvecs").c_str());
+    Matrix<float>    Lp((char*)(data + "/DRIFT_LMD_full.fvecs").c_str());
+    Matrix<float>    Ep((char*)(data + "/DRIFT_E/0.10.fvecs").c_str());
     size_t D = Q.d, nq = NQ ? std::min((size_t)Q.n, NQ) : (size_t)Q.n, C = Cm.n;
     dade::D = D;
     fprintf(stderr, "[cfg] D=%zu nq=%zu K=%zu nlist=%zu P=%zu\n", D, nq, K, C, P);
@@ -214,7 +214,7 @@ int main(int argc, char** argv) {
                 memcpy(v, tmp.data(), D * sizeof(float));
             }
         }
-        fprintf(stderr, "[rg] pooled-frame graph = raw graph topology, %zu stored vectors rotated by RTIVA_P_full\n", NR);
+        fprintf(stderr, "[rg] pooled-frame graph = raw graph topology, %zu stored vectors rotated by DRIFT_P_full\n", NR);
     } else if (need_R) A_R = load("R");
 
     Sidecar sc_raw, sc_P;

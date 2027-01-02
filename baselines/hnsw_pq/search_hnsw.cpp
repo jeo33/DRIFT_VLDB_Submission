@@ -65,8 +65,8 @@ static void test_approx(float *massQ, size_t vecsize, size_t qsize, Hierarchical
     long double total_time = 0;
 
     dade::clear();
-    appr_alg.rtiva_tot_cand_   = 0;
-    appr_alg.rtiva_tot_pruned_ = 0;
+    appr_alg.drg_tot_cand_   = 0;
+    appr_alg.drg_tot_pruned_ = 0;
 
     for (int i = 0; i < qsize; i++) {
 #ifndef WIN32
@@ -90,11 +90,11 @@ static void test_approx(float *massQ, size_t vecsize, size_t qsize, Hierarchical
     long double qps = (time_us_per_query > 0) ? 1e6L / time_us_per_query : 0;
 
     cout << appr_alg.ef_ << " " << recall * 100.0 << " " << qps << " " << dade::tot_dimension + dade::tot_full_dist * vecdim << endl;
-    if (appr_alg.rtiva_enabled_ && appr_alg.rtiva_tot_cand_ > 0) {
-        double pr = 100.0 * (double)appr_alg.rtiva_tot_pruned_ / (double)appr_alg.rtiva_tot_cand_;
-        cerr << "  [RTIVA] ef=" << appr_alg.ef_
-             << "  Hamming-filtered=" << appr_alg.rtiva_tot_cand_
-             << "  pruned=" << appr_alg.rtiva_tot_pruned_
+    if (appr_alg.drg_enabled_ && appr_alg.drg_tot_cand_ > 0) {
+        double pr = 100.0 * (double)appr_alg.drg_tot_pruned_ / (double)appr_alg.drg_tot_cand_;
+        cerr << "  [DRG] ef=" << appr_alg.ef_
+             << "  Hamming-filtered=" << appr_alg.drg_tot_cand_
+             << "  pruned=" << appr_alg.drg_tot_pruned_
              << "  prune_rate=" << pr << "%" << endl;
     }
     return ;
@@ -136,9 +136,9 @@ int main(int argc, char * argv[]) {
         {"eigenvalue_path",             required_argument, 0, 'l'},
         {"epsilon_path",                required_argument, 0, 's'},
 
-        {"rtiva_sidecar",               required_argument, 0, 'R'},
-        {"rtiva_sigma",                 required_argument, 0, 'S'},
-        {"rtiva_sidecar_v2",            required_argument, 0, 'V'},
+        {"drg_sidecar",               required_argument, 0, 'R'},
+        {"drg_sigma",                 required_argument, 0, 'S'},
+        {"drg_sidecar_v2",            required_argument, 0, 'V'},
         {"pq_prefix",                   required_argument, 0, 'P'},
     };
 
@@ -154,13 +154,13 @@ int main(int argc, char * argv[]) {
     char transformation_path[256] = "";
     char eigenvalue_path[256] = "";
     char epsilon_path[256] = "";
-    char rtiva_sidecar[256] = "";
-    char rtiva_sidecar_v2[256] = "";
+    char drg_sidecar[256] = "";
+    char drg_sidecar_v2[256] = "";
     char pq_prefix[512] = "";
 
     int randomize = 0;
     int subk=100;
-    float rtiva_sigma = 2.0f;
+    float drg_sigma = 2.0f;
 
     while(iarg != -1){
         iarg = getopt_long(argc, argv, "d:i:q:g:r:t:n:k:e:p:l:s:R:S:V:P:", longopts, &ind);
@@ -202,13 +202,13 @@ int main(int argc, char * argv[]) {
                 if(optarg)strcpy(dataset, optarg);
                 break;
             case 'R':
-                if(optarg)strcpy(rtiva_sidecar, optarg);
+                if(optarg)strcpy(drg_sidecar, optarg);
                 break;
             case 'S':
-                if(optarg)rtiva_sigma = atof(optarg);
+                if(optarg)drg_sigma = atof(optarg);
                 break;
             case 'V':
-                if(optarg)strcpy(rtiva_sidecar_v2, optarg);
+                if(optarg)strcpy(drg_sidecar_v2, optarg);
                 break;
             case 'P':
                 if(optarg)strcpy(pq_prefix, optarg);
@@ -244,13 +244,13 @@ int main(int argc, char * argv[]) {
     L2Space l2space(Q.d);
     HierarchicalNSW<float> *appr_alg = new HierarchicalNSW<float>(&l2space, index_path, false);
 
-    if(rtiva_sidecar[0]){
-        appr_alg->loadRTIVASidecar(rtiva_sidecar, rtiva_sigma);
+    if(drg_sidecar[0]){
+        appr_alg->loadDRGSidecar(drg_sidecar, drg_sigma);
         randomize = 3;
     }
 
-    if(rtiva_sidecar_v2[0]){
-        appr_alg->loadRTIVAv2Sidecar(rtiva_sidecar_v2, rtiva_sigma);
+    if(drg_sidecar_v2[0]){
+        appr_alg->loadDRGv2Sidecar(drg_sidecar_v2, drg_sigma);
         randomize = 5;
     }
 
