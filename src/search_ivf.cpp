@@ -13,7 +13,7 @@
 #include <matrix.h>
 #include <utils.h>
 #include <ivf/ivf.h>
-#include <rtiva/rtiva.h>
+#include <drift/drift.h>
 #include <dade.h>
 #include <getopt.h>
 

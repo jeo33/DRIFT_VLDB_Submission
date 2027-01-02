@@ -18,5 +18,5 @@ Search*.
 └── Appendix.pdf     appendix of the paper
 ```
 
-`src/rtiva/rtiva.h` is DRIFT itself: the index layout, the triangle-inequality
+`src/drift/drift.h` is DRIFT itself: the index layout, the triangle-inequality
 window, the directional residual gate and the early-exit DCO.

@@ -13,7 +13,7 @@
 #include <cblas.h>
 #include "matrix.h"
 #include "utils.h"
-#include "rtiva/rtiva.h"
+#include "drift/drift.h"
 
 static double now_s() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 static void sub(const char* name, double t0) { fprintf(stderr, "[time] %s %.3f s\n", name, now_s() - t0); fflush(stderr); }

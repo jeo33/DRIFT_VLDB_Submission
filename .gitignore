@@ -11,8 +11,8 @@ data/**/calib_K*.log
 **/*.index
 
 src/index_ivf
-src/index_rtiva
-src/index_rtiva_blas
+src/index_drift
+src/index_drift_blas
 src/search_ivf
 src/search_ivf_simd
 src/search_ivf_hs
