@@ -3,8 +3,8 @@ import numpy as np
 import struct
 import faiss
 
-source = './'
-datasets = ['deep1M', 'gist', 'glove2.2m', 'msong', 'tiny5m', 'word2vec']
+source = os.path.dirname(os.path.abspath(__file__))
+datasets = os.environ.get('DATASETS', 'sift').split(',')
 
 def read_fvecs(filename, c_contiguous=True):
     fv = np.fromfile(filename, dtype=np.float32)
